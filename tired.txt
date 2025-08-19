@@ -1,0 +1,885 @@
+--// Modern Flowing Water + Dash GUI
+--   Big draggable frame + small box toggle (blue when ON)
+--   Animation detect -> wait(0.6) -> dash via Communicate Remote
+
+--// Services
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+--// Constants
+local ANIM_ID = "12273188754" -- your target animation
+local ON_COLOR = Color3.fromRGB(0, 120, 255)
+local OFF_COLOR = Color3.fromRGB(60, 60, 60)
+local FRAME_BG = Color3.fromRGB(20, 20, 24)
+local BAR_BG = Color3.fromRGB(28, 28, 34)
+local TEXT_COLOR = Color3.fromRGB(235, 235, 235)
+
+--// GUI Setup
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "FlowingWaterDashUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Drop shadow
+local shadow = Instance.new("Frame")
+shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+shadow.BackgroundTransparency = 0.5
+shadow.Size = UDim2.new(0, 520, 0, 300)
+shadow.Position = UDim2.new(0.5, -260 + 6, 0.5, -150 + 8)
+shadow.BorderSizePixel = 0
+shadow.Parent = screenGui
+
+-- Main frame
+local frame = Instance.new("Frame")
+frame.Name = "MainFrame"
+frame.Size = UDim2.new(0, 520, 0, 300)
+frame.Position = UDim2.new(0.5, -260, 0.5, -150)
+frame.BackgroundColor3 = FRAME_BG
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Parent = screenGui
+
+-- Rounded corners
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 18)
+corner.Parent = frame
+
+local shadowCorner = Instance.new("UICorner")
+shadowCorner.CornerRadius = UDim.new(0, 18)
+shadowCorner.Parent = shadow
+
+-- Border stroke
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 2
+stroke.Color = Color3.fromRGB(50, 50, 60)
+stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+stroke.Parent = frame
+
+-- Subtle gradient
+local grad = Instance.new("UIGradient")
+grad.Color = ColorSequence.new{
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 24, 28)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(16, 16, 20))
+}
+grad.Rotation = 90
+grad.Parent = frame
+
+-- Top bar (for dragging)
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.Size = UDim2.new(1, 0, 0, 44)
+topBar.BackgroundColor3 = BAR_BG
+topBar.BorderSizePixel = 0
+topBar.Parent = frame
+
+local topBarCorner = Instance.new("UICorner")
+topBarCorner.CornerRadius = UDim.new(0, 18)
+topBarCorner.Parent = topBar
+
+-- Mask so only the top edges are rounded
+local topMask = Instance.new("Frame")
+topMask.BackgroundTransparency = 1
+topMask.Size = UDim2.new(1, 0, 0, 22)
+topMask.Parent = topBar
+
+local title = Instance.new("TextLabel")
+title.Name = "Title"
+title.Size = UDim2.new(1, -20, 1, 0)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "Auto tech"
+title.Font = Enum.Font.GothamBold
+title.TextSize = 20
+title.TextColor3 = TEXT_COLOR
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = topBar
+
+-- Content area (now scrollable)
+local content = Instance.new("ScrollingFrame")
+content.Name = "Content"
+content.Size = UDim2.new(1, -32, 1, -64)
+content.Position = UDim2.new(0, 16, 0, 56)
+content.BackgroundTransparency = 1
+content.CanvasSize = UDim2.new(0, 0, 0, 0) -- we will update this dynamically
+content.ScrollBarThickness = 6
+content.ScrollBarImageColor3 = Color3.fromRGB(80, 80, 90)
+content.Parent = frame
+
+-- Layout inside scrolling frame
+local uiList = Instance.new("UIListLayout")
+uiList.FillDirection = Enum.FillDirection.Vertical
+uiList.Padding = UDim.new(0, 14)
+uiList.SortOrder = Enum.SortOrder.LayoutOrder
+uiList.Parent = content
+
+-- Optional: automatic resizing of CanvasSize
+local function updateCanvas()
+    content.CanvasSize = UDim2.new(0, 0, 0, uiList.AbsoluteContentSize.Y + 14)
+end
+uiList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateCanvas)
+updateCanvas()
+
+
+-- Section card
+local card = Instance.new("Frame")
+card.Size = UDim2.new(1, 0, 0, 96)
+card.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+card.BorderSizePixel = 0
+card.Parent = content
+
+local cardCorner = Instance.new("UICorner")
+cardCorner.CornerRadius = UDim.new(0, 14)
+cardCorner.Parent = card
+
+local cardStroke = Instance.new("UIStroke")
+cardStroke.Thickness = 1
+cardStroke.Color = Color3.fromRGB(60, 60, 72)
+cardStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+cardStroke.Parent = card
+
+local cardPad = Instance.new("UIPadding")
+cardPad.PaddingTop = UDim.new(0, 14)
+cardPad.PaddingBottom = UDim.new(0, 14)
+cardPad.PaddingLeft = UDim.new(0, 14)
+cardPad.PaddingRight = UDim.new(0, 14)
+cardPad.Parent = card
+
+local cardTitle = Instance.new("TextLabel")
+cardTitle.Size = UDim2.new(1, 0, 0, 24)
+cardTitle.BackgroundTransparency = 1
+cardTitle.Text = "Flowing Water + Dash"
+cardTitle.Font = Enum.Font.GothamSemibold
+cardTitle.TextSize = 18
+cardTitle.TextColor3 = TEXT_COLOR
+cardTitle.TextXAlignment = Enum.TextXAlignment.Left
+cardTitle.Parent = card
+
+
+-- Small box toggle + label row
+local row = Instance.new("Frame")
+row.Size = UDim2.new(1, 0, 0, 40)
+row.Position = UDim2.new(0, 0, 0, 36)
+row.BackgroundTransparency = 1
+row.Parent = card
+
+local rowList = Instance.new("UIListLayout")
+rowList.FillDirection = Enum.FillDirection.Horizontal
+rowList.Padding = UDim.new(0, 10)
+rowList.SortOrder = Enum.SortOrder.LayoutOrder
+rowList.VerticalAlignment = Enum.VerticalAlignment.Center
+rowList.Parent = row
+
+-- Small toggle box
+local toggleBox = Instance.new("TextButton")
+toggleBox.Name = "ToggleBox"
+toggleBox.AutoButtonColor = false
+toggleBox.Size = UDim2.new(0, 28, 0, 28)
+toggleBox.BackgroundColor3 = OFF_COLOR
+toggleBox.Text = ""
+toggleBox.Parent = row
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 6)
+toggleCorner.Parent = toggleBox
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Thickness = 1
+toggleStroke.Color = Color3.fromRGB(90, 90, 100)
+toggleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+toggleStroke.Parent = toggleBox
+
+-- Toggle label
+local toggleLabel = Instance.new("TextButton")
+toggleLabel.Name = "ToggleLabel"
+toggleLabel.BackgroundTransparency = 1
+toggleLabel.AutoButtonColor = false
+toggleLabel.Size = UDim2.new(0, 260, 1, 0)
+toggleLabel.Text = "Flowing Water + Dash (OFF)"
+toggleLabel.Font = Enum.Font.Gotham
+toggleLabel.TextSize = 16
+toggleLabel.TextColor3 = TEXT_COLOR
+toggleLabel.TextXAlignment = Enum.TextXAlignment.Left
+toggleLabel.Parent = row
+
+-- Status text (right side)
+local status = Instance.new("TextLabel")
+status.Name = "Status"
+status.BackgroundTransparency = 1
+status.Size = UDim2.new(1, -320, 1, 0)
+status.Text = "Idle"
+status.Font = Enum.Font.Gotham
+status.TextSize = 14
+status.TextColor3 = Color3.fromRGB(180, 180, 200)
+status.TextXAlignment = Enum.TextXAlignment.Right
+status.Parent = row
+
+--// Dragging (smooth, top bar only)
+do
+	local dragging = false
+	local dragStart, startPos
+
+	topBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = frame.Position
+		end
+	end)
+
+	UIS.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+
+	UIS.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			frame.Position = UDim2.new(
+				startPos.X.Scale, startPos.X.Offset + delta.X,
+				startPos.Y.Scale, startPos.Y.Offset + delta.Y
+			)
+			shadow.Position = UDim2.new(
+				frame.Position.X.Scale, frame.Position.X.Offset + 6,
+				frame.Position.Y.Scale, frame.Position.Y.Offset + 8
+			)
+		end
+	end)
+end
+
+local minimizeButton = Instance.new("TextButton")
+minimizeButton.Name = "MinimizeButton"
+minimizeButton.Size = UDim2.new(0, 28, 0, 28)  -- small square button
+minimizeButton.Position = UDim2.new(1, -36, 0, 8) -- 8 px down, 36 px from right edge (28 width + 8 padding)
+minimizeButton.BackgroundColor3 = Color3.fromRGB(40, 40, 48) -- dark modern color
+minimizeButton.Text = "—"  -- Unicode dash symbol for minimize
+minimizeButton.TextColor3 = Color3.fromRGB(200, 200, 200)
+minimizeButton.Font = Enum.Font.GothamBold
+minimizeButton.TextSize = 24
+minimizeButton.AutoButtonColor = false
+minimizeButton.Parent = topBar
+
+local minimizeCorner = Instance.new("UICorner")
+minimizeCorner.CornerRadius = UDim.new(0, 6)
+minimizeCorner.Parent = minimizeButton
+
+local minimizeStroke = Instance.new("UIStroke")
+minimizeStroke.Thickness = 1
+minimizeStroke.Color = Color3.fromRGB(70, 70, 80)
+minimizeStroke.Parent = minimizeButton
+
+local minimized = false
+
+minimizeButton.MouseButton1Click:Connect(function()
+    minimized = not minimized
+
+    if minimized then
+        -- Shrink main frame height, hide content
+        content.Visible = false
+        frame.Size = UDim2.new(frame.Size.X.Scale, frame.Size.X.Offset, 0, 44) -- only top bar height
+        shadow.Size = frame.Size
+        minimizeButton.Text = "+" -- change button to plus symbol
+    else
+        -- Restore original frame size and show content
+        content.Visible = true
+        frame.Size = UDim2.new(0, 520, 0, 300) -- original size
+        shadow.Size = frame.Size
+        minimizeButton.Text = "—"
+    end
+end)
+
+
+--// Animation Detection Wiring (clean start/stop, rehook on respawn)
+local enabled = false
+local animConn = nil
+local charAddedConn = nil
+
+local function setStatus(text)
+	status.Text = text
+end
+
+local function colorTween(obj, toColor)
+	TweenService:Create(obj, TweenInfo.new(0.18, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {
+		BackgroundColor3 = toColor
+	}):Play()
+end
+
+local function detach()
+	if animConn then animConn:Disconnect() animConn = nil end
+	if charAddedConn then charAddedConn:Disconnect() charAddedConn = nil end
+end
+
+local function hookCharacter(char)
+	local humanoid = char:FindFirstChildWhichIsA("Humanoid")
+	if not humanoid then
+		humanoid = char:WaitForChild("Humanoid", 3)
+	end
+	if not humanoid then
+		setStatus("No Humanoid found")
+		return
+	end
+
+	animConn = humanoid.AnimationPlayed:Connect(function(track)
+		local raw = track.Animation and track.Animation.AnimationId or ""
+		local vID = tostring(raw):gsub("rbxassetid://", "")
+		if vID == ANIM_ID then
+			setStatus("Animation detected")
+			task.wait(1.57) -- wait before dash
+
+			local character = LocalPlayer.Character
+			if not character then return end
+
+			local remote = character:FindFirstChild("Communicate")
+			if not remote then
+				remote = character:WaitForChild("Communicate", 1)
+			end
+			if not remote or not remote.FireServer then
+				setStatus("Remote not found")
+				return
+			end
+
+			local args = {
+				{
+					Dash = Enum.KeyCode.W,
+					Key = Enum.KeyCode.Q,
+					Goal = "KeyPress"
+				}
+			}
+			remote:FireServer(unpack(args))
+			setStatus("Dashed (Q/W)")
+			task.delay(0.8, function()
+				if enabled then setStatus("Armed") else setStatus("Idle") end
+			end)
+		end
+	end)
+end
+
+local function startDetection()
+	detach()
+	if LocalPlayer.Character then
+		hookCharacter(LocalPlayer.Character)
+	end
+	charAddedConn = LocalPlayer.CharacterAdded:Connect(function(char)
+		detach()
+		if enabled then
+			hookCharacter(char)
+		end
+	end)
+end
+
+local function stopDetection()
+	detach()
+end
+
+local function setEnabled(state: boolean)
+	enabled = state
+	if enabled then
+		colorTween(toggleBox, ON_COLOR)
+		toggleLabel.Text = "Flowing Water + Dash (ON)"
+		setStatus("Armed")
+		startDetection()
+	else
+		colorTween(toggleBox, OFF_COLOR)
+		toggleLabel.Text = "Flowing Water + Dash (OFF)"
+		setStatus("Idle")
+		stopDetection()
+	end
+end
+
+-- Default OFF
+setEnabled(false)
+
+-- Click handlers (box or label toggles)
+local function onToggleClick()
+	setEnabled(not enabled)
+end
+toggleBox.MouseButton1Click:Connect(onToggleClick)
+toggleLabel.MouseButton1Click:Connect(onToggleClick)
+
+-- Section card for Auto Kyoto
+local kyotoCard = Instance.new("Frame")
+kyotoCard.Size = UDim2.new(1, 0, 0, 96)
+kyotoCard.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+kyotoCard.BorderSizePixel = 0
+kyotoCard.Parent = content
+
+local kyotoCornerCard = Instance.new("UICorner")
+kyotoCornerCard.CornerRadius = UDim.new(0, 14)
+kyotoCornerCard.Parent = kyotoCard
+
+local kyotoStrokeCard = Instance.new("UIStroke")
+kyotoStrokeCard.Thickness = 1
+kyotoStrokeCard.Color = Color3.fromRGB(60, 60, 72)
+kyotoStrokeCard.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+kyotoStrokeCard.Parent = kyotoCard
+
+local kyotoPad = Instance.new("UIPadding")
+kyotoPad.PaddingTop = UDim.new(0, 14)
+kyotoPad.PaddingBottom = UDim.new(0, 14)
+kyotoPad.PaddingLeft = UDim.new(0, 14)
+kyotoPad.PaddingRight = UDim.new(0, 14)
+kyotoPad.Parent = kyotoCard
+
+local kyotoTitle = Instance.new("TextLabel")
+kyotoTitle.Size = UDim2.new(1, 0, 0, 24)
+kyotoTitle.BackgroundTransparency = 1
+kyotoTitle.Text = "Auto Kyoto"
+kyotoTitle.Font = Enum.Font.GothamSemibold
+kyotoTitle.TextSize = 18
+kyotoTitle.TextColor3 = TEXT_COLOR
+kyotoTitle.TextXAlignment = Enum.TextXAlignment.Left
+kyotoTitle.Parent = kyotoCard
+
+-- Row for toggle
+local kyotoRow = Instance.new("Frame")
+kyotoRow.Size = UDim2.new(1, 0, 0, 40)
+kyotoRow.Position = UDim2.new(0, 0, 0, 36)
+kyotoRow.BackgroundTransparency = 1
+kyotoRow.Parent = kyotoCard
+
+local kyotoRowList = Instance.new("UIListLayout")
+kyotoRowList.FillDirection = Enum.FillDirection.Horizontal
+kyotoRowList.Padding = UDim.new(0, 10)
+kyotoRowList.SortOrder = Enum.SortOrder.LayoutOrder
+kyotoRowList.VerticalAlignment = Enum.VerticalAlignment.Center
+kyotoRowList.Parent = kyotoRow
+
+-- Toggle box
+local kyotoToggleBox = Instance.new("TextButton")
+kyotoToggleBox.Size = UDim2.new(0, 28, 0, 28)
+kyotoToggleBox.BackgroundColor3 = OFF_COLOR
+kyotoToggleBox.AutoButtonColor = false
+kyotoToggleBox.Text = ""
+kyotoToggleBox.Parent = kyotoRow
+
+local kyotoCornerBox = Instance.new("UICorner")
+kyotoCornerBox.CornerRadius = UDim.new(0, 6)
+kyotoCornerBox.Parent = kyotoToggleBox
+
+local kyotoStrokeBox = Instance.new("UIStroke")
+kyotoStrokeBox.Thickness = 1
+kyotoStrokeBox.Color = Color3.fromRGB(90, 90, 100)
+kyotoStrokeBox.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+kyotoStrokeBox.Parent = kyotoToggleBox
+
+-- Toggle label
+local kyotoLabel = Instance.new("TextButton")
+kyotoLabel.Size = UDim2.new(0, 260, 1, 0)
+kyotoLabel.BackgroundTransparency = 1
+kyotoLabel.AutoButtonColor = false
+kyotoLabel.Text = "Auto Kyoto (OFF)"
+kyotoLabel.Font = Enum.Font.Gotham
+kyotoLabel.TextSize = 16
+kyotoLabel.TextColor3 = TEXT_COLOR
+kyotoLabel.TextXAlignment = Enum.TextXAlignment.Left
+kyotoLabel.Parent = kyotoRow
+
+-- Status label (right)
+local kyotoStatus = Instance.new("TextLabel")
+kyotoStatus.Size = UDim2.new(1, -320, 1, 0)
+kyotoStatus.BackgroundTransparency = 1
+kyotoStatus.Text = "Idle"
+kyotoStatus.Font = Enum.Font.Gotham
+kyotoStatus.TextSize = 14
+kyotoStatus.TextColor3 = Color3.fromRGB(180, 180, 200)
+kyotoStatus.TextXAlignment = Enum.TextXAlignment.Right
+kyotoStatus.Parent = kyotoRow
+
+-- State variable
+local autoKyotoEnabled = false
+
+-- Single onAnimation function
+local function onAnimation(animId, callback)
+    local function hook(char)
+        local humanoid = char:FindFirstChildWhichIsA("Humanoid") or char:WaitForChild("Humanoid", 3)
+        if humanoid then
+            humanoid.AnimationPlayed:Connect(function(track)
+                local vID = tostring(track.Animation and track.Animation.AnimationId or ""):gsub("rbxassetid://", "")
+                if vID == tostring(animId) then
+                    callback(track)
+                end
+            end)
+        end
+    end
+    if LocalPlayer.Character then hook(LocalPlayer.Character) end
+    LocalPlayer.CharacterAdded:Connect(hook)
+end
+
+-- Kyoto toggle function
+local function setKyotoEnabled(state)
+    autoKyotoEnabled = state
+    local color = state and ON_COLOR or OFF_COLOR
+    TweenService:Create(kyotoToggleBox, TweenInfo.new(0.18), {BackgroundColor3 = color}):Play()
+    kyotoLabel.Text = "Auto Kyoto (" .. (state and "ON" or "OFF") .. ")"
+    kyotoStatus.Text = state and "Armed" or "Idle"
+end
+
+kyotoToggleBox.MouseButton1Click:Connect(function()
+    setKyotoEnabled(not autoKyotoEnabled)
+end)
+
+
+-- Kyoto animation listener
+onAnimation(ANIM_ID, function(track)
+    if not autoKyotoEnabled then return end
+    kyotoStatus.Text = "Executing..."
+    task.wait(1.49)
+    
+    local args = {{
+        Tool = LocalPlayer:WaitForChild("Backpack"):WaitForChild("Lethal Whirlwind Stream"),
+        Goal = "Console Move"
+    }}
+    LocalPlayer.Character:WaitForChild("Communicate"):FireServer(unpack(args))
+    
+    local hrp = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        hrp.CFrame = hrp.CFrame + hrp.CFrame.LookVector * 16
+    end
+    
+    task.wait(0.1)
+    kyotoStatus.Text = "Finished"
+end)
+
+--// Sky Upper Dash Card
+local skyCard = Instance.new("Frame")
+skyCard.Size = UDim2.new(1, 0, 0, 96)
+skyCard.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+skyCard.BorderSizePixel = 0
+skyCard.Parent = content
+
+local skyCornerCard = Instance.new("UICorner")
+skyCornerCard.CornerRadius = UDim.new(0, 14)
+skyCornerCard.Parent = skyCard
+
+local skyStrokeCard = Instance.new("UIStroke")
+skyStrokeCard.Thickness = 1
+skyStrokeCard.Color = Color3.fromRGB(60, 60, 72)
+skyStrokeCard.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+skyStrokeCard.Parent = skyCard
+
+local skyPad = Instance.new("UIPadding")
+skyPad.PaddingTop = UDim.new(0, 14)
+skyPad.PaddingBottom = UDim.new(0, 14)
+skyPad.PaddingLeft = UDim.new(0, 14)
+skyPad.PaddingRight = UDim.new(0, 14)
+skyPad.Parent = skyCard
+
+local skyTitle = Instance.new("TextLabel")
+skyTitle.Size = UDim2.new(1, 0, 0, 24)
+skyTitle.BackgroundTransparency = 1
+skyTitle.Text = "Sky Upper Dash"
+skyTitle.Font = Enum.Font.GothamSemibold
+skyTitle.TextSize = 18
+skyTitle.TextColor3 = TEXT_COLOR
+skyTitle.TextXAlignment = Enum.TextXAlignment.Left
+skyTitle.Parent = skyCard
+
+-- Row for toggle
+local skyRow = Instance.new("Frame")
+skyRow.Size = UDim2.new(1, 0, 0, 40)
+skyRow.Position = UDim2.new(0, 0, 0, 36)
+skyRow.BackgroundTransparency = 1
+skyRow.Parent = skyCard
+
+local skyRowList = Instance.new("UIListLayout")
+skyRowList.FillDirection = Enum.FillDirection.Horizontal
+skyRowList.Padding = UDim.new(0, 10)
+skyRowList.SortOrder = Enum.SortOrder.LayoutOrder
+skyRowList.VerticalAlignment = Enum.VerticalAlignment.Center
+skyRowList.Parent = skyRow
+
+-- Toggle box
+local skyToggleBox = Instance.new("TextButton")
+skyToggleBox.Size = UDim2.new(0, 28, 0, 28)
+skyToggleBox.BackgroundColor3 = OFF_COLOR
+skyToggleBox.AutoButtonColor = false
+skyToggleBox.Text = ""
+skyToggleBox.Parent = skyRow
+
+local skyCornerBox = Instance.new("UICorner")
+skyCornerBox.CornerRadius = UDim.new(0, 6)
+skyCornerBox.Parent = skyToggleBox
+
+local skyStrokeBox = Instance.new("UIStroke")
+skyStrokeBox.Thickness = 1
+skyStrokeBox.Color = Color3.fromRGB(90, 90, 100)
+skyStrokeBox.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+skyStrokeBox.Parent = skyToggleBox
+
+-- Toggle label
+local skyLabel = Instance.new("TextButton")
+skyLabel.Size = UDim2.new(0, 260, 1, 0)
+skyLabel.BackgroundTransparency = 1
+skyLabel.AutoButtonColor = false
+skyLabel.Text = "Sky Upper Dash (OFF)"
+skyLabel.Font = Enum.Font.Gotham
+skyLabel.TextSize = 16
+skyLabel.TextColor3 = TEXT_COLOR
+skyLabel.TextXAlignment = Enum.TextXAlignment.Left
+skyLabel.Parent = skyRow
+
+-- Status label (right)
+local skyStatus = Instance.new("TextLabel")
+skyStatus.Size = UDim2.new(1, -320, 1, 0)
+skyStatus.BackgroundTransparency = 1
+skyStatus.Text = "Idle"
+skyStatus.Font = Enum.Font.Gotham
+skyStatus.TextSize = 14
+skyStatus.TextColor3 = Color3.fromRGB(180, 180, 200)
+skyStatus.TextXAlignment = Enum.TextXAlignment.Right
+skyStatus.Parent = skyRow
+
+
+local skyUpperDashEnabled = false
+
+local function setSkyUpperDashEnabled(state)
+    skyUpperDashEnabled = state
+    local color = state and ON_COLOR or OFF_COLOR
+    TweenService:Create(skyToggleBox, TweenInfo.new(0.18), {BackgroundColor3 = color}):Play()
+    skyLabel.Text = "Sky Upper Dash (" .. (state and "ON" or "OFF") .. ")"
+    skyStatus.Text = state and "Armed" or "Idle"
+end
+
+local function onSkyToggleClick()
+    setSkyUpperDashEnabled(not skyUpperDashEnabled)
+end
+
+skyToggleBox.MouseButton1Click:Connect(onSkyToggleClick)
+skyLabel.MouseButton1Click:Connect(onSkyToggleClick)
+
+
+
+-- Find closest NPC or Player
+local function getClosestTarget(char)
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+
+    local closest, closestDist
+
+    -- Check all players
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            local dist = (plr.Character.HumanoidRootPart.Position - root.Position).Magnitude
+            if not closestDist or dist < closestDist then
+                closest = plr.Character
+                closestDist = dist
+            end
+        end
+    end
+
+    -- Check NPCs (Models with Humanoid + HumanoidRootPart)
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj:FindFirstChild("Humanoid") and obj:FindFirstChild("HumanoidRootPart") and obj ~= char then
+            local dist = (obj.HumanoidRootPart.Position - root.Position).Magnitude
+            if not closestDist or dist < closestDist then
+                closest = obj
+                closestDist = dist
+            end
+        end
+    end
+
+    return closest
+end
+
+-- Animation detection helper
+function onAnimation(id, func)
+    id = tostring(id):gsub("rbxassetid://", "")
+
+    local function hookHumanoid(char)
+        local humanoid = char:WaitForChild("Humanoid", 5)
+        if not humanoid then return end
+
+        humanoid.AnimationPlayed:Connect(function(track)
+            local anim = track.Animation
+            if anim and tostring(anim.AnimationId):gsub("rbxassetid://", "") == id then
+                func(track, char)
+            end
+        end)
+    end
+
+    if LocalPlayer.Character then
+        hookHumanoid(LocalPlayer.Character)
+    end
+    LocalPlayer.CharacterAdded:Connect(hookHumanoid)
+end
+
+-- Main logic
+onAnimation("10503381238", function(animation, char)
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    task.wait(0.5)
+   
+
+    -- Move up 5 studs
+    root.CFrame = root.CFrame + Vector3.new(0, 5, 0)
+
+    -- Fire the dash remote
+    local comm = char:FindFirstChild("Communicate")
+    if comm then
+        local args = {
+            {
+                Dash = Enum.KeyCode.W,
+                Key = Enum.KeyCode.Q,
+                Goal = "KeyPress"
+            }
+        }
+        comm:FireServer(unpack(args))
+    end
+
+    -- Stuck for 1 second
+    root.Anchored = true
+    task.wait(1)
+    root.Anchored = false
+end)
+
+-- Instant Lethal Dash Card
+local lethalCard = Instance.new("Frame")
+lethalCard.Size = UDim2.new(1, 0, 0, 96)
+lethalCard.BackgroundColor3 = Color3.fromRGB(26, 26, 32)
+lethalCard.BorderSizePixel = 0
+lethalCard.Parent = content
+
+local lethalCorner = Instance.new("UICorner")
+lethalCorner.CornerRadius = UDim.new(0, 14)
+lethalCorner.Parent = lethalCard
+
+local lethalStroke = Instance.new("UIStroke")
+lethalStroke.Thickness = 1
+lethalStroke.Color = Color3.fromRGB(60, 60, 72)
+lethalStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+lethalStroke.Parent = lethalCard
+
+local lethalPad = Instance.new("UIPadding")
+lethalPad.PaddingTop = UDim.new(0, 14)
+lethalPad.PaddingBottom = UDim.new(0, 14)
+lethalPad.PaddingLeft = UDim.new(0, 14)
+lethalPad.PaddingRight = UDim.new(0, 14)
+lethalPad.Parent = lethalCard
+
+local lethalTitle = Instance.new("TextLabel")
+lethalTitle.Size = UDim2.new(1, 0, 0, 24)
+lethalTitle.BackgroundTransparency = 1
+lethalTitle.Text = "Instant Lethal Dash"
+lethalTitle.Font = Enum.Font.GothamSemibold
+lethalTitle.TextSize = 18
+lethalTitle.TextColor3 = TEXT_COLOR
+lethalTitle.TextXAlignment = Enum.TextXAlignment.Left
+lethalTitle.Parent = lethalCard
+
+-- Row for toggle
+local lethalRow = Instance.new("Frame")
+lethalRow.Size = UDim2.new(1, 0, 0, 40)
+lethalRow.Position = UDim2.new(0, 0, 0, 36)
+lethalRow.BackgroundTransparency = 1
+lethalRow.Parent = lethalCard
+
+local lethalRowList = Instance.new("UIListLayout")
+lethalRowList.FillDirection = Enum.FillDirection.Horizontal
+lethalRowList.Padding = UDim.new(0, 10)
+lethalRowList.SortOrder = Enum.SortOrder.LayoutOrder
+lethalRowList.VerticalAlignment = Enum.VerticalAlignment.Center
+lethalRowList.Parent = lethalRow
+
+-- Toggle box
+local lethalToggleBox = Instance.new("TextButton")
+lethalToggleBox.Size = UDim2.new(0, 28, 0, 28)
+lethalToggleBox.BackgroundColor3 = OFF_COLOR
+lethalToggleBox.AutoButtonColor = false
+lethalToggleBox.Text = ""
+lethalToggleBox.Parent = lethalRow
+
+local lethalCornerBox = Instance.new("UICorner")
+lethalCornerBox.CornerRadius = UDim.new(0, 6)
+lethalCornerBox.Parent = lethalToggleBox
+
+local lethalStrokeBox = Instance.new("UIStroke")
+lethalStrokeBox.Thickness = 1
+lethalStrokeBox.Color = Color3.fromRGB(90, 90, 100)
+lethalStrokeBox.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+lethalStrokeBox.Parent = lethalToggleBox
+
+-- Toggle label
+local lethalLabel = Instance.new("TextButton")
+lethalLabel.Size = UDim2.new(0, 260, 1, 0)
+lethalLabel.BackgroundTransparency = 1
+lethalLabel.AutoButtonColor = false
+lethalLabel.Text = "Instant Lethal Dash (OFF)"
+lethalLabel.Font = Enum.Font.Gotham
+lethalLabel.TextSize = 16
+lethalLabel.TextColor3 = TEXT_COLOR
+lethalLabel.TextXAlignment = Enum.TextXAlignment.Left
+lethalLabel.Parent = lethalRow
+
+-- Status label (right)
+local lethalStatus = Instance.new("TextLabel")
+lethalStatus.Size = UDim2.new(1, -320, 1, 0)
+lethalStatus.BackgroundTransparency = 1
+lethalStatus.Text = "Idle"
+lethalStatus.Font = Enum.Font.Gotham
+lethalStatus.TextSize = 14
+lethalStatus.TextColor3 = Color3.fromRGB(180, 180, 200)
+lethalStatus.TextXAlignment = Enum.TextXAlignment.Right
+lethalStatus.Parent = lethalRow
+
+local instantLethalEnabled = false
+
+local function setInstantLethalEnabled(state)
+    instantLethalEnabled = state
+    local color = state and ON_COLOR or OFF_COLOR
+    TweenService:Create(lethalToggleBox, TweenInfo.new(0.18), {BackgroundColor3 = color}):Play()
+    lethalLabel.Text = "Instant Lethal Dash (" .. (state and "ON" or "OFF") .. ")"
+    lethalStatus.Text = state and "Armed" or "Idle"
+end
+
+local function onLethalToggleClick()
+    setInstantLethalEnabled(not instantLethalEnabled)
+end
+
+lethalToggleBox.MouseButton1Click:Connect(onLethalToggleClick)
+lethalLabel.MouseButton1Click:Connect(onLethalToggleClick)
+
+
+onAnimation("12296113986", function(animation, char)
+    if not instantLethalEnabled then return end
+
+    local root = char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    lethalStatus.Text = "Executing..."
+
+    task.wait(1.59) -- wait before starting
+
+    -- Move up 5 studs
+    root.CFrame = root.CFrame + Vector3.new(0, 5, 0)
+
+
+    -- Fire dash remote
+    local comm = char:FindFirstChild("Communicate")
+    if comm then
+        comm:FireServer({
+            Dash = Enum.KeyCode.W,
+            Key = Enum.KeyCode.Q,
+            Goal = "KeyPress"
+        })
+    end
+
+    -- Anchor to stay stuck
+    root.Anchored = true
+    task.wait(1) -- stuck for 1 second
+    root.Anchored = false
+
+    lethalStatus.Text = "Idle"
+end)
+
+
+-- Optional: nice entrance tween
+do
+	frame.Size = UDim2.new(0, 520, 0, 0)
+	shadow.Size = UDim2.new(0, 520, 0, 0)
+	local t1 = TweenService:Create(frame, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, 520, 0, 300)})
+	local t2 = TweenService:Create(shadow, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Size = UDim2.new(0, 520, 0, 300)})
+	t1:Play(); t2:Play()
+end
